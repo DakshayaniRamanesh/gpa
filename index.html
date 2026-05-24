@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MMU CE GPA Calculator</title>
+  <meta name="description" content="MMU Computer Engineering GPA Calculator — track your CGPA, SGPA, and plan your target grades." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- ══════════════════════════════════════════
+       AUTH OVERLAY
+  ═══════════════════════════════════════════ -->
+  <div id="auth-overlay">
+    <div class="auth-bg">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="auth-logo">GPA</div>
+        <div class="auth-brand-text">
+          <span class="auth-title">MMU CE</span>
+          <span class="auth-subtitle">GPA CALCULATOR</span>
+        </div>
+      </div>
+
+      <div id="config-warning" class="config-warning" style="display:none">
+        ⚠ Firebase not configured — running in Local Mode.
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tab-login-btn"  onclick="showAuthPanel('login');  setAuthTab('login')">SIGN IN</button>
+        <button class="auth-tab"        id="tab-signup-btn" onclick="showAuthPanel('signup'); setAuthTab('signup')">CREATE ACCOUNT</button>
+      </div>
+
+      <!-- LOGIN -->
+      <div id="auth-login">
+        <div class="auth-input-group">
+          <label>EMAIL ADDRESS</label>
+          <input type="email" id="login-email" placeholder="student@example.com"
+                 onkeydown="handleLoginKeydown(event)" autocomplete="email" />
+        </div>
+        <div class="auth-input-group">
+          <label>PASSWORD</label>
+          <input type="password" id="login-password" placeholder="••••••••"
+                 onkeydown="handleLoginKeydown(event)" autocomplete="current-password" />
+        </div>
+        <p class="auth-error" id="login-error"></p>
+        <button class="auth-submit-btn" id="login-btn" onclick="handleLogin()">SIGN IN</button>
+        <p class="auth-switch">Don't have an account?
+          <a href="#" onclick="showAuthPanel('signup'); setAuthTab('signup')">Create one</a>
+        </p>
+      </div>
+
+      <!-- SIGNUP -->
+      <div id="auth-signup" style="display:none">
+        <div class="auth-input-group">
+          <label>FULL NAME</label>
+          <input type="text" id="signup-name" placeholder="e.g. Alice Smith"
+                 onkeydown="handleSignupKeydown(event)" autocomplete="name" />
+        </div>
+        <div class="auth-input-group">
+          <label>STUDENT ID</label>
+          <input type="text" id="signup-student-id" placeholder="e.g. CO-2022-0042"
+                 onkeydown="handleSignupKeydown(event)" />
+        </div>
+        <div class="auth-input-group">
+          <label>EMAIL ADDRESS</label>
+          <input type="email" id="signup-email" placeholder="student@example.com"
+                 onkeydown="handleSignupKeydown(event)" autocomplete="email" />
+        </div>
+        <div class="auth-input-group">
+          <label>PASSWORD <span style="color:var(--text2);font-size:9px">(min. 6 characters)</span></label>
+          <input type="password" id="signup-password" placeholder="••••••••"
+                 onkeydown="handleSignupKeydown(event)" autocomplete="new-password" />
+        </div>
+        <div class="auth-input-group">
+          <label>CONFIRM PASSWORD</label>
+          <input type="password" id="signup-confirm" placeholder="••••••••"
+                 onkeydown="handleSignupKeydown(event)" autocomplete="new-password" />
+        </div>
+        <p class="auth-error" id="signup-error"></p>
+        <button class="auth-submit-btn" id="signup-btn" onclick="handleSignup()">CREATE ACCOUNT</button>
+        <p class="auth-switch">Already have an account?
+          <a href="#" onclick="showAuthPanel('login'); setAuthTab('login')">Sign in</a>
+        </p>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ══════════════════════════════════════════
+       LOCAL MODE BANNER
+  ═══════════════════════════════════════════ -->
+  <div id="local-mode-banner" style="display:none">
+    <span>⚠ Running in <strong>Local Mode</strong> — grades stored in this browser only.
+    Fill in <code>firebase-config.js</code> to enable cloud sync.</span>
+  </div>
+
+  <!-- MOBILE HEADER -->
+  <div id="mobile-header">
+    <button id="sidebar-toggle" onclick="toggleSidebar()">☰ MENU</button>
+    <span class="mobile-brand">MMU CE GPA</span>
+    <button class="mobile-logout-btn" onclick="handleLogout()">Sign out</button>
+  </div>
+
+  <!-- SIDEBAR BACKDROP (mobile) -->
+  <div id="sidebar-backdrop" onclick="toggleSidebar()"></div>
+
+
+  <!-- ══════════════════════════════════════════
+       MAIN APP
+  ═══════════════════════════════════════════ -->
+  <div id="container" style="display:none">
+
+    <!-- ── Sidebar ── -->
+    <div id="sidebar">
+
+      <!-- User profile card -->
+      <div class="sidebar-user-card">
+        <div class="avatar-circle" id="header-avatar">S</div>
+        <div class="sidebar-user-info">
+          <span class="sidebar-user-name" id="header-student-name">Loading…</span>
+          <span class="sidebar-user-id"   id="header-student-id">ID: —</span>
+        </div>
+      </div>
+
+      <!-- CGPA progress -->
+      <div class="sidebar-cgpa-block">
+        <div class="sidebar-cgpa-label">CGPA</div>
+        <div class="sidebar-cgpa-val" id="sidebar-cgpa-val">—</div>
+        <div class="sidebar-cgpa-bar-outer">
+          <div class="sidebar-cgpa-bar-inner" id="sidebar-cgpa-bar" style="width:0%"></div>
+        </div>
+      </div>
+
+      <!-- Nav links -->
+      <div class="sidebar-nav">
+        <div class="sidebar-nav-item active" id="snav-grades"
+             onclick="switchTab('grades'); setSidebarNav('grades'); closeSidebarMobile()">
+          <span class="snav-icon">▦</span> GRADES
+        </div>
+        <div class="sidebar-nav-item" id="snav-overview"
+             onclick="switchTab('overview'); setSidebarNav('overview'); closeSidebarMobile()">
+          <span class="snav-icon">◈</span> OVERVIEW
+        </div>
+        <div class="sidebar-nav-item" id="snav-whatif"
+             onclick="switchTab('whatif'); setSidebarNav('whatif'); closeSidebarMobile()">
+          <span class="snav-icon">◎</span> WHAT-IF
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="sidebar-footer">
+        <button onclick="exportPersonalData()">⬇ EXPORT</button>
+        <button onclick="openImportPersonalModal()">⬆ IMPORT</button>
+        <button class="logout-btn" onclick="handleLogout()">SIGN OUT</button>
+      </div>
+
+    </div><!-- /sidebar -->
+
+    <!-- ── Main content ── -->
+    <div id="app">
+
+      <!-- Status bar -->
+      <div id="status">
+        <div class="stat-block">
+          <span class="stat-label">CGPA</span>
+          <span class="stat-val-green" id="s-cgpa">—</span>
+        </div>
+        <div class="stat-block">
+          <span class="stat-label">SGPA</span>
+          <span class="stat-val-cyan" id="s-sgpa">—</span>
+        </div>
+        <div class="stat-block">
+          <span class="stat-label">CREDITS</span>
+          <span class="stat-val-white" id="s-credits">0/0</span>
+        </div>
+        <div id="saved-flash">● SAVED</div>
+      </div>
+
+      <!-- Semester rail -->
+      <div id="sem-rail"></div>
+
+      <!-- Panels -->
+      <div id="panel">
+
+        <!-- GRADES tab -->
+        <div id="grades-panel">
+          <div class="legend">
+            <span><span class="leg-dot dot-core"></span>CORE</span>
+            <span><span class="leg-dot dot-elec"></span>ELECTIVE</span>
+            <span><span class="leg-dot dot-proj"></span>PROJECT</span>
+          </div>
+          <table class="course-table" id="course-table">
+            <thead>
+              <tr>
+                <th style="width:24px"></th>
+                <th>CODE</th>
+                <th>COURSE NAME</th>
+                <th style="text-align:right">CR</th>
+                <th style="text-align:right">GRADE</th>
+                <th style="text-align:right">GP</th>
+              </tr>
+            </thead>
+            <tbody id="course-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- OVERVIEW tab -->
+        <div id="overview-panel" style="display:none">
+          <div class="cgpa-bar-wrap">
+            <div class="cgpa-bar-label">CGPA PROGRESS</div>
+            <div class="cgpa-bar-outer">
+              <div class="cgpa-bar-inner" id="cgpa-bar" style="width:0%"></div>
+            </div>
+          </div>
+          <table class="ov-table">
+            <thead>
+              <tr>
+                <th>SEMESTER</th>
+                <th>CR COUNTED</th>
+                <th>SGPA</th>
+                <th>WEIGHTED</th>
+              </tr>
+            </thead>
+            <tbody id="ov-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- WHAT-IF tab -->
+        <div id="whatif-panel" style="display:none">
+          <div class="wi-label">TARGET CGPA</div>
+          <div class="wi-row">
+            <input type="range"  min="1.00" max="4.00" step="0.01" id="wi-slider" value="3.50" oninput="syncWi('slider')" />
+            <input type="number" min="1.00" max="4.00" step="0.01" id="wi-num"    value="3.50" oninput="syncWi('num')" />
+          </div>
+          <div class="wi-result" id="wi-result">—</div>
+          <div class="wi-meta"   id="wi-meta"></div>
+        </div>
+
+      </div><!-- /panel -->
+    </div><!-- /app -->
+  </div><!-- /container -->
+
+
+  <!-- ── Import modal ── -->
+  <div id="import-modal" class="modal-overlay" style="display:none">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>IMPORT GRADE BACKUP</h3>
+        <span class="modal-close" onclick="document.getElementById('import-modal').style.display='none'">&times;</span>
+      </div>
+      <div class="modal-body">
+        <p style="color:var(--text2);margin-bottom:8px">Paste your exported JSON backup below:</p>
+        <textarea id="import-json" placeholder='{"grades": {...}, "electives": {...}}'
+          style="width:100%;height:160px;background:var(--bg);color:var(--green);border:1px solid var(--dim);
+                 font-family:'IBM Plex Mono',monospace;font-size:10px;padding:8px;outline:none;resize:none;"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-cancel" onclick="document.getElementById('import-modal').style.display='none'">CANCEL</button>
+        <button class="btn-confirm" onclick="confirmImportPersonal()">IMPORT</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ── Firebase SDKs ── -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+  <!-- App scripts (order matters) -->
+  <script src="firebase-config.js"></script>
+  <script src="script.js"></script>
+  <script src="auth.js"></script>
+
+  <script>
+    // Close sidebar when a nav item is tapped on mobile
+    function closeSidebarMobile() {
+      const sidebar  = document.getElementById('sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      if (window.innerWidth <= 768 && sidebar.classList.contains('open')) {
+        sidebar.classList.remove('open');
+        backdrop.classList.remove('open');
+      }
+    }
+  </script>
+</body>
+</html>
